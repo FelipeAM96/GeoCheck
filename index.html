@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1a1f2e" />
+  <meta name="description" content="GeoCheck – Marque sua localização no mapa" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GeoCheck" />
+  <title>GeoCheck</title>
+
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="img/GeoCheck.png" />
+  <link rel="icon" type="image/png" href="img/GeoCheck.png" />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    /* ── Reset & base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #0f1320;
+      --surface:     #1a1f2e;
+      --card:        #222840;
+      --border:      #2e3555;
+      --accent:      #4f9cf9;
+      --accent-glow: rgba(79,156,249,.30);
+      --danger:      #e05252;
+      --text:        #e8eaf6;
+      --muted:       #7b82a8;
+      --radius:      14px;
+      --shadow:      0 4px 24px rgba(0,0,0,.55);
+    }
+
+    html, body {
+      height: 100%;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    /* ── Layout shell ── */
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+    header img {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      object-fit: cover;
+    }
+    header h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: .5px;
+      color: var(--accent);
+    }
+    header .badge {
+      margin-left: auto;
+      font-size: .72rem;
+      color: var(--muted);
+      background: var(--card);
+      padding: 3px 9px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+    }
+
+    /* ── Map ── */
+    #map-wrap {
+      position: relative;
+      flex: 0 0 45dvh;
+      background: #11172a;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Map widget buttons */
+    .map-btn {
+      position: absolute;
+      z-index: 1000;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: background .15s, transform .12s;
+      color: var(--text);
+      font-size: 1.1rem;
+    }
+    .map-btn:active { transform: scale(.93); background: var(--card); }
+    #btn-locate  { bottom: 12px; right: 12px; }
+    #btn-zoomout { bottom: 60px; right: 12px; }
+
+    /* ── Check button ── */
+    #check-bar {
+      flex-shrink: 0;
+      padding: 10px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    #btn-check {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: var(--radius);
+      background: var(--accent);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: .4px;
+      cursor: pointer;
+      box-shadow: 0 0 18px var(--accent-glow);
+      transition: opacity .15s, transform .12s, box-shadow .15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    #btn-check:active  { transform: scale(.97); opacity: .88; }
+    #btn-check:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+
+    /* ── List ── */
+    #list-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px 80px;
+    }
+    #list-empty {
+      margin-top: 32px;
+      text-align: center;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+    #list-empty span { font-size: 2.5rem; display: block; margin-bottom: 8px; }
+
+    /* ── Check card ── */
+    .check-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      animation: slideIn .22s ease;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .check-date-box {
+      flex-shrink: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      text-align: center;
+      min-width: 54px;
+    }
+    .check-date-box .day  { font-size: 1.4rem; font-weight: 700; color: var(--accent); line-height: 1; }
+    .check-date-box .mon  { font-size: .65rem; text-transform: uppercase; color: var(--muted); letter-spacing: .5px; }
+    .check-date-box .year { font-size: .65rem; color: var(--muted); }
+
+    .check-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .check-name {
+      font-size: .95rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 2px;
+    }
+    .check-loc {
+      font-size: .78rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .check-time {
+      font-size: .72rem;
+      color: var(--border);
+      margin-top: 4px;
+    }
+
+    .check-del {
+      flex-shrink: 0;
+      background: none;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 1rem;
+      cursor: pointer;
+      padding: 4px 6px;
+      transition: color .15s, border-color .15s, background .15s;
+    }
+    .check-del:hover { color: var(--danger); border-color: var(--danger); background: rgba(224,82,82,.08); }
+
+    /* ── Modal de nome ── */
+    #modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.7);
+      z-index: 9000;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    #modal-overlay.open { display: flex; }
+    #modal-box {
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface);
+      border-radius: var(--radius) var(--radius) 0 0;
+      border-top: 1px solid var(--border);
+      padding: 24px 20px 36px;
+      box-shadow: var(--shadow);
+      animation: slideUp .22s ease;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(60px); opacity: 0; }
+      to   { transform: translateY(0);    opacity: 1; }
+    }
+    #modal-box h2 { font-size: 1rem; font-weight: 700; margin-bottom: 16px; color: var(--accent); }
+    #modal-name {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 14px;
+      color: var(--text);
+      font-size: .95rem;
+      outline: none;
+      margin-bottom: 14px;
+      transition: border-color .15s;
+    }
+    #modal-name:focus { border-color: var(--accent); }
+    .modal-actions { display: flex; gap: 10px; }
+    .modal-actions button {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      font-size: .9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    .modal-actions button:active { opacity: .8; }
+    #modal-cancel { background: var(--card); color: var(--muted); border: 1px solid var(--border); }
+    #modal-save   { background: var(--accent); color: #fff; }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed;
+      bottom: 90px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 18px;
+      border-radius: 24px;
+      font-size: .85rem;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transition: opacity .25s, transform .25s;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 8000;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ── Scrollbar ── */
+    #list-wrap::-webkit-scrollbar { width: 4px; }
+    #list-wrap::-webkit-scrollbar-track { background: transparent; }
+    #list-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* Leaflet dark tiles tweak */
+    .leaflet-tile { filter: brightness(.85) saturate(.8); }
+    .leaflet-control-zoom a {
+      background: var(--surface) !important;
+      color: var(--text) !important;
+      border-color: var(--border) !important;
+    }
+  </style>
+</head>
+
+<body>
+<div id="app">
+
+  <!-- Header -->
+  <header>
+    <img src="img/GeoCheck.png" alt="GeoCheck" onerror="this.style.display='none'" />
+    <h1>GeoCheck</h1>
+    <span class="badge" id="count-badge">0 checks</span>
+  </header>
+
+  <!-- Map -->
+  <div id="map-wrap">
+    <div id="map"></div>
+    <button class="map-btn" id="btn-locate" title="Minha localização">📍</button>
+    <button class="map-btn" id="btn-zoomout" title="Zoom out – visão do planeta">🌍</button>
+  </div>
+
+  <!-- Check button -->
+  <div id="check-bar">
+    <button id="btn-check">
+      <span>✅</span> Fazer Check-in
+    </button>
+  </div>
+
+  <!-- List -->
+  <div id="list-wrap">
+    <div id="list-empty">
+      <span>📭</span>
+      Nenhum check ainda.<br>Toque em "Fazer Check-in" para começar!
+    </div>
+    <div id="check-list"></div>
+  </div>
+
+</div>
+
+<!-- Modal de nome -->
+<div id="modal-overlay">
+  <div id="modal-box">
+    <h2>📝 Nomear Check-in</h2>
+    <input id="modal-name" type="text" placeholder="Ex: Casa, Trabalho, Viagem…" maxlength="60" />
+    <div class="modal-actions">
+      <button id="modal-cancel">Cancelar</button>
+      <button id="modal-save">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+// ── Service Worker ──────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(console.warn);
+}
+
+// ── Storage ─────────────────────────────────────────────────────
+const STORE_KEY = 'geochecks_v1';
+
+function loadChecks() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; }
+  catch { return []; }
+}
+function saveChecks(arr) {
+  localStorage.setItem(STORE_KEY, JSON.stringify(arr));
+}
+
+let checks = loadChecks();
+
+// ── Map setup ───────────────────────────────────────────────────
+const map = L.map('map', { zoomControl: true, attributionControl: false })
+  .setView([-15.78, -47.93], 5);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+}).addTo(map);
+
+// Custom marker icon
+const pinIcon = L.divIcon({
+  className: '',
+  html: `<div style="
+    width:24px;height:24px;
+    background:var(--accent,#4f9cf9);
+    border:3px solid #fff;
+    border-radius:50% 50% 50% 0;
+    transform:rotate(-45deg);
+    box-shadow:0 2px 8px rgba(0,0,0,.5);
+  "></div>`,
+  iconSize: [24, 24],
+  iconAnchor: [12, 24],
+  popupAnchor: [0, -26],
+});
+
+// Draw all saved markers
+const markersLayer = L.layerGroup().addTo(map);
+
+function redrawMarkers() {
+  markersLayer.clearLayers();
+  checks.forEach(c => {
+    if (c.lat && c.lng) {
+      L.marker([c.lat, c.lng], { icon: pinIcon })
+        .bindPopup(`<b>${c.name}</b><br><small>${c.location}</small>`)
+        .addTo(markersLayer);
+    }
+  });
+}
+redrawMarkers();
+
+// ── Widget: locate me ───────────────────────────────────────────
+let userMarker = null;
+document.getElementById('btn-locate').addEventListener('click', () => {
+  navigator.geolocation.getCurrentPosition(pos => {
+    const { latitude: lat, longitude: lng } = pos.coords;
+    map.setView([lat, lng], 15);
+    if (userMarker) userMarker.remove();
+    userMarker = L.circleMarker([lat, lng], {
+      radius: 9, color: '#fff', weight: 2,
+      fillColor: '#4f9cf9', fillOpacity: 1,
+    }).bindPopup('Você está aqui').addTo(map).openPopup();
+  }, () => showToast('❌ Não foi possível obter localização'));
+});
+
+// ── Widget: zoom-out planeta ────────────────────────────────────
+document.getElementById('btn-zoomout').addEventListener('click', () => {
+  map.setView([20, 0], 2);
+});
+
+// ── Reverse geocode (Nominatim) ─────────────────────────────────
+async function reverseGeocode(lat, lng) {
+  try {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=pt`,
+      { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9' } }
+    );
+    const d = await r.json();
+    const addr = d.address || {};
+    const state   = addr.state   || addr.region || '';
+    const country = addr.country || '';
+    const parts = [state, country].filter(Boolean);
+    return parts.join(', ') || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  } catch {
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  }
+}
+
+// ── Modal ───────────────────────────────────────────────────────
+let pendingCheck = null;
+
+const overlay     = document.getElementById('modal-overlay');
+const nameInput   = document.getElementById('modal-name');
+const btnSave     = document.getElementById('modal-save');
+const btnCancel   = document.getElementById('modal-cancel');
+
+function openModal(checkData) {
+  pendingCheck = checkData;
+  nameInput.value = '';
+  overlay.classList.add('open');
+  setTimeout(() => nameInput.focus(), 100);
+}
+function closeModal() {
+  overlay.classList.remove('open');
+  pendingCheck = null;
+}
+
+btnCancel.addEventListener('click', closeModal);
+overlay.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
+
+nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') btnSave.click(); });
+
+btnSave.addEventListener('click', () => {
+  if (!pendingCheck) return;
+  const name = nameInput.value.trim() || 'Check-in';
+  pendingCheck.name = name;
+  checks.unshift(pendingCheck);
+  saveChecks(checks);
+  renderList();
+  redrawMarkers();
+  // Pan map to new point
+  map.setView([pendingCheck.lat, pendingCheck.lng], 13);
+  showToast(`✅ "${name}" salvo!`);
+  closeModal();
+});
+
+// ── Check-in button ─────────────────────────────────────────────
+const btnCheck = document.getElementById('btn-check');
+
+btnCheck.addEventListener('click', () => {
+  btnCheck.disabled = true;
+  btnCheck.innerHTML = '<span>⏳</span> Obtendo localização…';
+
+  if (!navigator.geolocation) {
+    showToast('❌ Geolocalização não suportada');
+    resetBtn(); return;
+  }
+
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+    const now = new Date();
+
+    btnCheck.innerHTML = '<span>🌐</span> Buscando endereço…';
+    const location = await reverseGeocode(lat, lng);
+
+    const check = {
+      id:       Date.now(),
+      lat, lng, location,
+      name:     '',
+      date:     now.toISOString(),
+    };
+
+    resetBtn();
+    openModal(check);
+
+  }, err => {
+    let msg = '❌ Localização negada';
+    if (err.code === 2) msg = '❌ Localização indisponível';
+    if (err.code === 3) msg = '❌ Tempo esgotado';
+    showToast(msg);
+    resetBtn();
+  }, { enableHighAccuracy: true, timeout: 12000 });
+});
+
+function resetBtn() {
+  btnCheck.disabled = false;
+  btnCheck.innerHTML = '<span>✅</span> Fazer Check-in';
+}
+
+// ── Delete ──────────────────────────────────────────────────────
+function deleteCheck(id) {
+  if (!confirm('Excluir este check?')) return;
+  checks = checks.filter(c => c.id !== id);
+  saveChecks(checks);
+  renderList();
+  redrawMarkers();
+  showToast('🗑️ Check removido');
+}
+
+// ── Render list ─────────────────────────────────────────────────
+const listEl  = document.getElementById('check-list');
+const emptyEl = document.getElementById('list-empty');
+const badgeEl = document.getElementById('count-badge');
+
+const MONTHS = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+
+function renderList() {
+  badgeEl.textContent = checks.length + (checks.length === 1 ? ' check' : ' checks');
+  emptyEl.style.display = checks.length ? 'none' : 'block';
+  listEl.innerHTML = '';
+
+  checks.forEach(c => {
+    const d = new Date(c.date);
+    const card = document.createElement('div');
+    card.className = 'check-card';
+    card.innerHTML = `
+      <div class="check-date-box">
+        <div class="day">${String(d.getDate()).padStart(2,'0')}</div>
+        <div class="mon">${MONTHS[d.getMonth()]}</div>
+        <div class="year">${d.getFullYear()}</div>
+      </div>
+      <div class="check-info">
+        <div class="check-name">${escHtml(c.name || 'Check-in')}</div>
+        <div class="check-loc">📍 ${escHtml(c.location)}</div>
+        <div class="check-time">${d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</div>
+      </div>
+      <button class="check-del" data-id="${c.id}" title="Excluir">🗑️</button>
+    `;
+    listEl.appendChild(card);
+  });
+
+  listEl.querySelectorAll('.check-del').forEach(btn => {
+    btn.addEventListener('click', () => deleteCheck(Number(btn.dataset.id)));
+  });
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+renderList();
+
+// ── Toast ────────────────────────────────────────────────────────
+let toastTimer;
+const toastEl = document.getElementById('toast');
+function showToast(msg, ms = 2600) {
+  clearTimeout(toastTimer);
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+}
+</script>
+</body>
+</html>

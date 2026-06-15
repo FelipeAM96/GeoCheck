@@ -1,0 +1,29 @@
+{
+  "name": "GeoCheck",
+  "short_name": "GeoCheck",
+  "description": "Marque sua localização no mapa com um toque",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f1320",
+  "theme_color": "#1a1f2e",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "img/GeoCheck.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "img/GeoCheck.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["utilities", "travel", "navigation"],
+  "screenshots": [],
+  "prefer_related_applications": false
+}
